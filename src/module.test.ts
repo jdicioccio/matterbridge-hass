@@ -85,6 +85,7 @@ describe('HassPlatform', () => {
     entityBlackList: [],
     deviceEntityBlackList: {},
     splitEntities: [],
+    entityNames: {},
     namePostfix: '',
     postfix: '',
     airQualityRegex: '',
@@ -1010,6 +1011,157 @@ describe('HassPlatform', () => {
 
     expect(loggerWarnSpy).toHaveBeenCalledWith(`Individual entity ${CYAN}${entity.name}${wr} already exists as a registered device. Please change the name in Home Assistant`);
     await haPlatform.unregisterDevice(device);
+  });
+
+  it('should use a custom name from entityNames config for an individual entity', async () => {
+    expect(haPlatform).toBeDefined();
+
+    let entity: HassEntity | undefined;
+    (mockData.entities as HassEntity[]).forEach((e) => {
+      if (e.original_name === 'Turn off all lights') entity = e;
+    });
+    expect(entity).toBeDefined();
+    if (!entity) return;
+    haPlatform.ha.hassEntities.set(entity.entity_id, entity);
+    haPlatform.ha.hassStates.set(entity.entity_id, {
+      state: 'off',
+      entity_id: entity.entity_id,
+    } as unknown as HassState);
+
+    haPlatform.config.entityNames = { [entity.entity_id]: 'Custom Scene Name' };
+    await haPlatform.onStart('Test reason');
+    haPlatform.config.entityNames = {};
+
+    expect(loggerInfoSpy).toHaveBeenCalledWith(
+      `Creating device for individual entity ${idn}Custom Scene Name${rs}${nf} domain ${CYAN}scene${nf} name ${CYAN}turn_off_all_lights${nf}`,
+    );
+    expect(loggerDebugSpy).toHaveBeenCalledWith(`Registering device ${dn}Custom Scene Name${db}...`);
+    expect(matterbridge.addBridgedEndpoint).toHaveBeenCalled();
+  });
+
+  it('should use the default HA name when entityNames has no entry for the entity', async () => {
+    expect(haPlatform).toBeDefined();
+
+    let entity: HassEntity | undefined;
+    (mockData.entities as HassEntity[]).forEach((e) => {
+      if (e.original_name === 'Turn off all lights') entity = e;
+    });
+    expect(entity).toBeDefined();
+    if (!entity) return;
+    haPlatform.ha.hassEntities.set(entity.entity_id, entity);
+    haPlatform.ha.hassStates.set(entity.entity_id, {
+      state: 'off',
+      entity_id: entity.entity_id,
+    } as unknown as HassState);
+
+    haPlatform.config.entityNames = { 'scene.some_other_entity': 'Other Name' };
+    await haPlatform.onStart('Test reason');
+    haPlatform.config.entityNames = {};
+
+    expect(loggerInfoSpy).toHaveBeenCalledWith(
+      `Creating device for individual entity ${idn}${entity.original_name}${rs}${nf} domain ${CYAN}scene${nf} name ${CYAN}turn_off_all_lights${nf}`,
+    );
+    expect(loggerDebugSpy).toHaveBeenCalledWith(`Registering device ${dn}${entity.original_name}${db}...`);
+    expect(matterbridge.addBridgedEndpoint).toHaveBeenCalled();
+  });
+
+  it('should resolve a name collision using entityNames config', async () => {
+    expect(haPlatform).toBeDefined();
+
+    // First entity with name "Turn off all lights"
+    let entity: HassEntity | undefined;
+    (mockData.entities as HassEntity[]).forEach((e) => {
+      if (e.original_name === 'Turn off all lights') entity = e;
+    });
+    expect(entity).toBeDefined();
+    if (!entity) return;
+    haPlatform.ha.hassEntities.set(entity.entity_id, entity);
+    haPlatform.ha.hassStates.set(entity.entity_id, {
+      state: 'off',
+      entity_id: entity.entity_id,
+    } as unknown as HassState);
+
+    // Second entity that would collide (same name)
+    const collidingEntity = {
+      id: 'abcdef0123456789',
+      entity_id: 'scene.turn_off_all_lights_2',
+      device_id: null,
+      disabled_by: null,
+      area_id: null,
+      labels: [],
+      name: null,
+      original_name: 'Turn off all lights',
+      platform: 'homeassistant',
+    } as unknown as HassEntity;
+    haPlatform.ha.hassEntities.set(collidingEntity.entity_id, collidingEntity);
+    haPlatform.ha.hassStates.set(collidingEntity.entity_id, {
+      state: 'off',
+      entity_id: collidingEntity.entity_id,
+    } as unknown as HassState);
+
+    // Override the second entity's name to avoid collision
+    haPlatform.config.entityNames = { [collidingEntity.entity_id]: 'Turn off all lights bedroom' };
+    await haPlatform.onStart('Test reason');
+    haPlatform.config.entityNames = {};
+
+    expect(loggerInfoSpy).toHaveBeenCalledWith(
+      `Creating device for individual entity ${idn}${entity.original_name}${rs}${nf} domain ${CYAN}scene${nf} name ${CYAN}turn_off_all_lights${nf}`,
+    );
+    expect(loggerInfoSpy).toHaveBeenCalledWith(
+      `Creating device for individual entity ${idn}Turn off all lights bedroom${rs}${nf} domain ${CYAN}scene${nf} name ${CYAN}turn_off_all_lights_2${nf}`,
+    );
+    expect(matterbridge.addBridgedEndpoint).toHaveBeenCalledTimes(2);
+  });
+
+  it('should use a custom name from entityNames config for a split entity', async () => {
+    expect(haPlatform).toBeDefined();
+
+    const device = {
+      area_id: null,
+      disabled_by: null,
+      entry_type: null,
+      id: 'd83398f83188759ed7329e97df00ee7c',
+      labels: [],
+      name: 'Switch with single entity custom',
+      name_by_user: null,
+    } as unknown as HassDevice;
+
+    const switchEntity = {
+      area_id: null,
+      device_id: 'd83398f83188759ed7329e97df00ee7c',
+      disabled_by: null,
+      entity_category: null,
+      entity_id: 'switch.single_entity_custom',
+      has_entity_name: true,
+      id: '0b33a337cb83edefb1d310450ad2b0ac',
+      labels: [],
+      name: null,
+      original_name: 'Switch single entity custom',
+    } as unknown as HassEntity;
+
+    const switchState = {
+      entity_id: switchEntity.entity_id,
+      state: 'off',
+      attributes: {
+        friendly_name: 'Switch single entity custom',
+      },
+    } as unknown as HassState;
+
+    haPlatform.ha.hassDevices.set(device.id, device);
+    haPlatform.ha.hassEntities.set(switchEntity.entity_id, switchEntity);
+    haPlatform.ha.hassStates.set(switchState.entity_id, switchState);
+
+    haPlatform.config.splitEntities = [switchEntity.entity_id];
+    haPlatform.config.entityNames = { [switchEntity.entity_id]: 'My Custom Switch' };
+
+    await haPlatform.onStart('Test reason');
+
+    haPlatform.config.splitEntities = [];
+    haPlatform.config.entityNames = {};
+
+    expect(loggerInfoSpy).toHaveBeenCalledWith(`Creating device for split entity ${idn}My Custom Switch${rs}${nf} domain ${CYAN}switch${nf} name ${CYAN}single_entity_custom${nf}`);
+    expect(loggerDebugSpy).toHaveBeenCalledWith(`Registering device ${dn}My Custom Switch${db}...`);
+    expect(matterbridge.addBridgedEndpoint).toHaveBeenCalled();
   });
 
   it('should register a Scene entity', async () => {

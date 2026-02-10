@@ -111,6 +111,13 @@
       "uniqueItems": true,
       "selectEntityFrom": "description"
     },
+    "entityNames": {
+      "description": "Custom Matter device names for individual and split entities. Enter the entity_id as the key and the desired Matter name as the value.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "namePostfix": {
       "description": "Add this unique postfix (3 characters max) to each device name to avoid collision with other instances (you may loose the configuration of the devices in your controller when changing this value or you may need to pair again the controller).",
       "type": "string",

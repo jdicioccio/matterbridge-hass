@@ -16,6 +16,7 @@
   "entityBlackList": [],
   "deviceEntityBlackList": {},
   "splitEntities": [],
+  "entityNames": {},
   "namePostfix": "",
   "postfix": "",
   "airQualityRegex": "",
